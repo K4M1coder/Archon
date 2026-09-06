@@ -1,17 +1,16 @@
 ---
-# Deploy a multi-user Archon server: Docker, PostgreSQL, Caddy with automatic
-# HTTPS, Better Auth web login restricted to an email allowlist, and (optionally)
-# GitHub App mode with per-user GitHub identity.
+# The whole deployment, in order. Each phase is also a playbook of its own —
+# see preflight.yml, install.yml and configure.yml — so you can re-run just the
+# one you need.
 #
-#   ansible-playbook site.yml
-#   ansible-playbook site.yml --tags config   # re-render .env + Caddyfile only
-- name: Deploy Archon (multi-user)
-  hosts: archon
-  become: true
-  roles:
-    - role: common
-      tags: [common]
-    - role: docker
-      tags: [docker]
-    - role: archon
-      tags: [archon]
+#   ansible-playbook site.yml                     # everything
+#   ansible-playbook site.yml --tags preflight    # only the checks
+#   ansible-playbook configure.yml                # only settings and restart
+- name: Check prerequisites
+  ansible.builtin.import_playbook: preflight.yml
+
+- name: Install host prerequisites
+  ansible.builtin.import_playbook: install.yml
+
+- name: Configure and run Archon
+  ansible.builtin.import_playbook: configure.yml

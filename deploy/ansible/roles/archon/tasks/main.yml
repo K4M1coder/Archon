@@ -1,18 +1,7 @@
 ---
-- name: Validate the inventory before touching the server
-  ansible.builtin.assert:
-    that:
-      - archon_domain is defined and archon_domain | length > 0
-      - archon_allowed_emails is defined and archon_allowed_emails | length > 0
-      - archon_github_mode in ['none', 'pat', 'app']
-    fail_msg: >-
-      Set archon_domain and at least one address in archon_allowed_emails.
-      An empty allowlist does not mean "everyone" — it turns signup off
-      entirely, and nobody could create the first account.
-
-# App mode and PAT mode together make Archon refuse to start. Catching it here
-# beats discovering it in a container that restart-loops.
-- name: Validate the GitHub App inventory
+# Per-option validation lives in meta/argument_specs.yml and runs before this
+# file. Only the cross-field rule it cannot express is checked here.
+- name: Reject App mode configured alongside a PAT
   when: archon_github_mode == 'app'
   ansible.builtin.assert:
     that:
@@ -22,15 +11,16 @@
       - archon_github_pat is not defined
     fail_msg: >-
       App mode needs archon_github_app_id, archon_github_app_client_id and
-      archon_github_app_private_key_src, and archon_github_pat must be unset.
+      archon_github_app_private_key_src, and archon_github_pat must be unset —
+      Archon refuses to start with both GitHub auth modes configured.
 
 - name: Check out Archon
   ansible.builtin.git:
     repo: "{{ archon_repo_url }}"
     dest: "{{ archon_dir }}"
     version: "{{ archon_repo_version }}"
-    # The .env, Caddyfile and App key live in this directory and are not tracked;
-    # a forced checkout would not remove them, but say so explicitly.
+    # .env, the Caddyfile and the App key live here and are untracked; a forced
+    # checkout would not remove them, but say so rather than leave it implied.
     force: false
   notify: restart archon
 
@@ -44,7 +34,7 @@
 
 # The root compose file bind-mounts this directory as /.archon without a :z
 # label. Under enforcing SELinux the container would be denied every write, so
-# label the directory itself rather than patching the upstream compose file.
+# label the directory rather than patch the upstream compose file.
 - name: Label the data directory for container access (SELinux)
   when: ansible_selinux.status | default('disabled') == 'enabled'
   block:
@@ -62,7 +52,6 @@
 
 - name: Resolve the secrets
   ansible.builtin.import_tasks: secrets.yml
-  tags: [config]
 
 - name: Install the GitHub App private key
   when: archon_github_mode == 'app'
@@ -73,7 +62,6 @@
     group: "{{ archon_container_uid }}"
     mode: "0400"
   notify: restart archon
-  tags: [config]
 
 - name: Render .env
   ansible.builtin.template:
@@ -83,7 +71,6 @@
     group: root
     mode: "0600"
   notify: restart archon
-  tags: [config]
 
 - name: Render the Caddyfile
   ansible.builtin.template:
@@ -93,7 +80,6 @@
     group: root
     mode: "0644"
   notify: restart archon
-  tags: [config]
 
 - name: Build and start the stack
   community.docker.docker_compose_v2:
@@ -101,7 +87,6 @@
     profiles: "{{ archon_compose_profiles }}"
     state: present
     build: policy
-  register: archon_compose
 
 # The app applies the database schema itself on startup, so "healthy" is the
 # only honest readiness signal — the container is up long before it can serve.
@@ -121,4 +106,4 @@
     msg:
       - "Archon is serving https://{{ archon_domain }}"
       - "Create the first account with one of: {{ archon_allowed_emails | join(', ') }}"
-      - "Then each user connects their own AI provider, and GitHub if App mode is on."
+      - "Then each user connects their own AI provider, and GitHub in App mode."

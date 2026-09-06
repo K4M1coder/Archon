@@ -1,0 +1,4 @@
+---
+# Below these the install still works but runs are painful.
+archon_min_free_gb: 20
+archon_min_memory_mb: 3500

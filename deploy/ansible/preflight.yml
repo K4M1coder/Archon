@@ -1,0 +1,13 @@
+---
+# Phase 1 — verify. Changes nothing, so it is safe against a live server.
+#
+#   ansible-playbook preflight.yml
+- name: Check prerequisites
+  hosts: archon
+  become: true
+  gather_facts: true
+  vars_files:
+    - vars/platform.yml
+  roles:
+    - role: preflight
+      tags: [preflight, check]

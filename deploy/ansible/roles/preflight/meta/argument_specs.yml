@@ -1,0 +1,30 @@
+---
+argument_specs:
+  main:
+    short_description: Verify a host can run Archon, changing nothing
+    description:
+      - Checks distribution, init system, architecture, disk, memory, DNS and
+        outbound access, then fails with an actionable message.
+      - Read-only. Safe to run against a live server at any time.
+    options:
+      archon_supported_os_families:
+        type: list
+        elements: str
+        default: [Debian, RedHat]
+        description:
+          - OS families this kit supports. Supplied by the playbook from
+            vars/platform.yml so preflight and host_baseline cannot disagree.
+      archon_domain:
+        type: str
+        required: true
+        description:
+          - Public hostname Archon will be served on. Must already resolve;
+            Caddy requests a certificate for it on first start.
+      archon_min_free_gb:
+        type: float
+        default: 20
+        description: Minimum free space on / required to proceed.
+      archon_min_memory_mb:
+        type: int
+        default: 3500
+        description: Memory below which the run warns but continues.

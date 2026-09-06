@@ -1,12 +1,16 @@
 ---
 # Debian and RHEL differ in package manager, firewall and SELinux, so the
 # family-specific work lives in its own file. Everything else is shared.
+# preflight.yml already rejects an unsupported family, but install.yml can be
+# run on its own — and without this the dispatch below fails with a
+# file-not-found rather than a message an operator can act on.
 - name: Refuse an unsupported target
   ansible.builtin.assert:
-    that: ansible_os_family in ['Debian', 'RedHat']
+    that: ansible_os_family in archon_supported_os_families
     fail_msg: >-
-      This kit supports Debian/Ubuntu and RHEL-family hosts (RHEL, Rocky,
-      AlmaLinux, CentOS Stream, Fedora). Detected: {{ ansible_os_family }}.
+      Supported families are {{ archon_supported_os_families | join(' and ') }}
+      (Debian/Ubuntu, and RHEL/Rocky/AlmaLinux/CentOS/Fedora).
+      Detected {{ ansible_os_family }}.
 
 - name: Install base packages
   ansible.builtin.package:

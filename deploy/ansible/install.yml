@@ -1,0 +1,16 @@
+---
+# Phase 2 — install. Everything that belongs to the host rather than to Archon,
+# so it is the phase you rarely re-run once a server is built.
+#
+#   ansible-playbook install.yml
+- name: Install host prerequisites
+  hosts: archon
+  become: true
+  gather_facts: true
+  vars_files:
+    - vars/platform.yml
+  roles:
+    - role: host_baseline
+      tags: [install, host]
+    - role: docker
+      tags: [install, docker]

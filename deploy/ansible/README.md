@@ -52,8 +52,9 @@ Then, from Windows:
 
 ```powershell
 cd deploynsible
-.un.ps1                  # full deploy
-.un.ps1 --tags config    # re-render .env and Caddyfile only
+.un.ps1                  # everything
+.un.ps1 preflight.yml    # only the checks
+.un.ps1 configure.yml    # only settings, then restart
 .un.ps1 --check --diff   # dry run
 ```
 
@@ -61,8 +62,25 @@ From Linux or macOS, `./run.sh` takes the same arguments. With Ansible already
 installed, `ansible-galaxy collection install -r requirements.yml` then
 `ansible-playbook site.yml` works directly.
 
-Re-run it any time. It is idempotent, and `--tags config` re-renders `.env` and
-the `Caddyfile` then restarts the stack without touching the host setup.
+Re-run any of them at any time. They are idempotent.
+
+## The three phases
+
+`site.yml` is only an ordered import of three playbooks, each usable on its own.
+
+| Playbook | Does | Re-run it when |
+| --- | --- | --- |
+| `preflight.yml` | Verifies distribution, init system, architecture, disk, memory, DNS and outbound access. Changes nothing. | Before anything, or to diagnose a host |
+| `install.yml` | Host packages, default-deny firewall, swap, Docker Engine. | Rarely, once a server is built |
+| `configure.yml` | Checkout, secrets, `.env`, `Caddyfile`, then Compose up and health check. | Every settings change, the allowlist included |
+
+Splitting them this way keeps the read-only checks genuinely read-only, and
+means changing the allowlist never touches the host's packages or firewall.
+
+Every role declares its inputs in `meta/argument_specs.yml`, so a missing
+`archon_allowed_emails`, an unknown `archon_github_mode` or a mistyped number
+fails on the first task with a message naming the variable, instead of part-way
+through a deploy.
 
 ### SSH host keys on the containerised path
 
@@ -90,7 +108,7 @@ They live in `/opt/archon/.env`, readable by root only. Back that file up.
 
 ## Changing who may sign up
 
-Edit `archon_allowed_emails` and re-run with `--tags config`.
+Edit `archon_allowed_emails` and re-run `configure.yml`.
 
 Removing an address prevents new signups. It does **not** revoke an existing
 account, and an active session stays valid until it expires. To revoke for real,

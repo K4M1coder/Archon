@@ -1,0 +1,14 @@
+---
+# Phase 3 — configure and run. Checks out Archon, renders .env and the
+# Caddyfile from inventory, then reconciles the Compose stack and waits for it
+# to report healthy. This is the phase you re-run to change the allowlist or
+# any other setting.
+#
+#   ansible-playbook configure.yml
+- name: Configure and run Archon
+  hosts: archon
+  become: true
+  gather_facts: true
+  roles:
+    - role: archon
+      tags: [configure, archon]

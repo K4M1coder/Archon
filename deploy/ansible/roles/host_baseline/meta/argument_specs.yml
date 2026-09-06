@@ -1,0 +1,23 @@
+---
+argument_specs:
+  main:
+    short_description: Base packages, firewall and swap for an Archon host
+    description:
+      - Installs the packages each OS family needs, enables a default-deny
+        firewall allowing only SSH, HTTP and HTTPS, and adds a swap file.
+      - Archon's own port is never opened; Caddy reaches it over the Docker
+        network and the container publishes nothing to the host.
+    options:
+      archon_supported_os_families:
+        type: list
+        elements: str
+        default: [Debian, RedHat]
+        description:
+          - OS families this kit supports. Supplied by the playbook from
+            vars/platform.yml so preflight and host_baseline cannot disagree.
+      archon_swap_size_mb:
+        type: int
+        default: 2048
+        description:
+          - Size of /swapfile. Set to 0 to skip swap entirely, for instance on
+            a host where swap is already provisioned.

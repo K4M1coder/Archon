@@ -1,0 +1,8 @@
+---
+# Single source of truth for which targets this kit supports. The preflight
+# role asserts against it, and host_baseline and docker dispatch to
+# per-family task files named after these values — so adding a family means
+# adding it here AND adding the matching firewall-*.yml and repo-*.yml.
+archon_supported_os_families:
+  - Debian
+  - RedHat

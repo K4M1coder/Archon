@@ -1,0 +1,10 @@
+---
+argument_specs:
+  main:
+    short_description: Install Docker Engine and the Compose plugin
+    description:
+      - Adds Docker's own package repository for the detected OS family and
+        installs the engine, the Compose plugin and the Python SDK.
+      - On RHEL, Podman is removed first because it provides a conflicting
+        docker command and its own runc.
+    options: {}

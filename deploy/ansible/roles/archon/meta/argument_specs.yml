@@ -1,0 +1,99 @@
+---
+argument_specs:
+  main:
+    short_description: Deploy and configure a multi-user Archon server
+    description:
+      - Checks out Archon, generates each secret exactly once, renders .env and
+        a hardened Caddyfile, then brings the Compose stack up and waits for the
+        app to report healthy.
+      - Re-runnable. Secrets already on the server are reused, never reminted.
+    options:
+      archon_domain:
+        type: str
+        required: true
+        description:
+          - Public hostname. Caddy obtains a Let's Encrypt certificate for it,
+            and it becomes BETTER_AUTH_URL.
+      archon_allowed_emails:
+        type: list
+        elements: str
+        required: true
+        description:
+          - Addresses allowed to register. This is the whole access-control
+            story, because Archon has an identity boundary rather than a
+            permission system. Every account can run every workflow on every
+            project.
+          - An empty list does not mean everyone. It turns signup off entirely,
+            so nobody could create the first account. Hence required.
+      archon_github_mode:
+        type: str
+        default: none
+        choices: [none, pat, app]
+        description:
+          - Which GitHub identity model to configure.
+          - none leaves the GitHub adapter off.
+          - pat uses one shared token, so every action attributes to that
+            single account.
+          - app registers a GitHub App, so each user connects their own
+            identity and actions attribute to the human. This is the answer for
+            a shared server.
+      archon_github_pat:
+        type: str
+        description: Personal access token. Required by, and only valid in, pat mode.
+      archon_github_app_id:
+        type: str
+        description: Numeric App ID. Required in app mode.
+      archon_github_app_client_id:
+        type: str
+        description:
+          - The App's Client ID, which starts with Iv1. or Iv23 and is distinct
+            from the numeric App ID. Required in app mode for the device flow
+            users connect through.
+      archon_github_app_slug:
+        type: str
+        description:
+          - Slug from the App URL. The bot posts under that name with a bot
+            suffix, and Archon uses it to ignore its own comments.
+      archon_github_app_private_key_src:
+        type: path
+        description:
+          - Path on the control node to the App's .pem key. Required in app mode.
+      archon_repo_url:
+        type: str
+        default: https://github.com/coleam00/Archon.git
+        description:
+          - Source to deploy from. Point it at your fork to deploy your own
+            branches.
+      archon_repo_version:
+        type: str
+        default: main
+        description: Branch, tag or commit to check out.
+      archon_dir:
+        type: path
+        default: /opt/archon
+        description:
+          - Checkout directory. The .env file, the Caddyfile and the Compose
+            project live here.
+      archon_data_dir:
+        type: path
+        default: /opt/archon-data
+        description:
+          - Host directory bind-mounted into the container as the Archon data
+            root. Holds runs, logs, and the GitHub App key.
+      archon_container_uid:
+        type: int
+        default: 1001
+        description:
+          - UID the app runs as inside the image. A host bind mount masks the
+            image's ownership, so the directory must be created owned by it.
+      archon_port:
+        type: int
+        default: 3000
+        description: Port inside the Docker network. Never published to the host.
+      archon_extra_env:
+        type: list
+        elements: str
+        default: []
+        description:
+          - Lines appended verbatim to .env, for adapters such as Slack,
+            Telegram or Discord, and anything this kit does not model.

@@ -1,0 +1,87 @@
+---
+# Read-only. Every task here either reads state or fails; none changes the host.
+# The point is to reject a doomed run before it half-configures a server.
+
+- name: Refuse an unsupported distribution
+  ansible.builtin.assert:
+    that: ansible_os_family in archon_supported_os_families
+    fail_msg: >-
+      Supported targets are Debian/Ubuntu and the RHEL family (RHEL, Rocky,
+      AlmaLinux, CentOS Stream, Fedora). Detected: {{ ansible_distribution }}
+      ({{ ansible_os_family }}).
+    success_msg: "{{ ansible_distribution }} {{ ansible_distribution_version }} is supported"
+
+# Docker, Caddy and Archon are all managed as systemd or container services.
+- name: Require systemd
+  ansible.builtin.assert:
+    that: ansible_service_mgr == 'systemd'
+    fail_msg: "This kit manages services through systemd; found {{ ansible_service_mgr }}."
+
+- name: Require a 64-bit architecture
+  ansible.builtin.assert:
+    that: ansible_architecture in ['x86_64', 'aarch64']
+    fail_msg: >-
+      Archon's container images are published for x86_64 and aarch64 only.
+      Detected: {{ ansible_architecture }}.
+
+# Agent runs check out worktrees and pull images; a small root filesystem fills
+# up mid-run and leaves a half-written database behind.
+- name: Read free space on the root filesystem
+  ansible.builtin.set_fact:
+    archon_root_free_gb: >-
+      {{ (ansible_mounts | selectattr('mount', 'eq', '/') | map(attribute='size_available')
+          | first | default(0) / 1073741824) | round(1) }}
+
+- name: Require enough free disk space
+  ansible.builtin.assert:
+    that: archon_root_free_gb | float >= archon_min_free_gb | float
+    fail_msg: >-
+      {{ archon_root_free_gb }} GB free on / but {{ archon_min_free_gb }} GB is
+      the minimum for images, worktrees and the database.
+    success_msg: "{{ archon_root_free_gb }} GB free on /"
+
+- name: Warn when memory is below the comfortable minimum
+  when: ansible_memtotal_mb | int < archon_min_memory_mb | int
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ ansible_memtotal_mb }} MB RAM, below the {{ archon_min_memory_mb }} MB
+      this kit assumes. The swap file helps, but expect slow agent runs.
+
+# Caddy asks Let's Encrypt for a certificate on first start. If the name does
+# not resolve, that fails and the site never comes up — better to know now.
+- name: Resolve the public hostname
+  ansible.builtin.command:
+    cmd: "getent hosts {{ archon_domain }}"
+  register: archon_dns
+  changed_when: false
+  failed_when: false
+
+- name: Require the hostname to resolve
+  ansible.builtin.assert:
+    that: archon_dns.rc == 0
+    fail_msg: >-
+      {{ archon_domain }} does not resolve from this server. Point its DNS A
+      record at this host and wait for propagation; Caddy cannot obtain a
+      certificate otherwise.
+    success_msg: "{{ archon_domain }} resolves to {{ archon_dns.stdout.split() | first | default('?') }}"
+
+# A NAT or floating IP legitimately breaks this match, so report rather than fail.
+- name: Warn when the hostname resolves elsewhere
+  when: archon_dns.rc == 0 and (archon_dns.stdout.split() | first) not in ansible_all_ipv4_addresses
+  ansible.builtin.debug:
+    msg: >-
+      NOTE: {{ archon_domain }} resolves to
+      {{ archon_dns.stdout.split() | first }}, which is not an address on this
+      host ({{ ansible_all_ipv4_addresses | join(', ') }}). Expected behind NAT
+      or a floating IP; otherwise the certificate request will fail.
+
+- name: Check outbound access to the hosts the install depends on
+  ansible.builtin.uri:
+    url: "{{ item }}"
+    method: HEAD
+    timeout: 15
+  loop:
+    - https://download.docker.com/
+    - https://github.com/
+  loop_control:
+    label: "{{ item }}"
