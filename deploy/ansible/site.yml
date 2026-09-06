@@ -1,0 +1,17 @@
+---
+# Deploy a multi-user Archon server: Docker, PostgreSQL, Caddy with automatic
+# HTTPS, Better Auth web login restricted to an email allowlist, and (optionally)
+# GitHub App mode with per-user GitHub identity.
+#
+#   ansible-playbook site.yml
+#   ansible-playbook site.yml --tags config   # re-render .env + Caddyfile only
+- name: Deploy Archon (multi-user)
+  hosts: archon
+  become: true
+  roles:
+    - role: common
+      tags: [common]
+    - role: docker
+      tags: [docker]
+    - role: archon
+      tags: [archon]

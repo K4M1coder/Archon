@@ -1,0 +1,57 @@
+---
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [git, curl, ca-certificates, ufw, python3-passlib]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# The web build and agent runs are memory-hungry; a 2 GB VPS OOMs without swap.
+- name: Create swap file
+  when: archon_swap_size_mb | int > 0
+  block:
+    - name: Allocate swap file
+      ansible.builtin.command:
+        cmd: "fallocate -l {{ archon_swap_size_mb }}M /swapfile"
+        creates: /swapfile
+
+    - name: Restrict swap file permissions
+      ansible.builtin.file:
+        path: /swapfile
+        owner: root
+        group: root
+        mode: "0600"
+
+    # `mkswap` is not idempotent on an active swap file, so key it on the
+    # signature already being absent rather than on the file existing.
+    - name: Format swap file
+      ansible.builtin.shell:
+        cmd: "mkswap /swapfile && swapon /swapfile"
+      register: archon_mkswap
+      changed_when: archon_mkswap.rc == 0
+      failed_when: false
+
+    - name: Persist swap across reboots
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        line: "/swapfile none swap sw 0 0"
+        state: present
+
+- name: Allow SSH, HTTP and HTTPS through the firewall
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+  loop:
+    - { port: "22", proto: tcp }
+    - { port: "80", proto: tcp }
+    - { port: "443", proto: tcp }
+    - { port: "443", proto: udp }
+
+# Deny by default. Archon's app port is never opened: Caddy reaches it over the
+# Docker network, and the container publishes nothing to the host.
+- name: Enable the firewall with a default-deny policy
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming

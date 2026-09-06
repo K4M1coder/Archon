@@ -1,0 +1,106 @@
+---
+- name: Validate the inventory before touching the server
+  ansible.builtin.assert:
+    that:
+      - archon_domain is defined and archon_domain | length > 0
+      - archon_allowed_emails is defined and archon_allowed_emails | length > 0
+      - archon_github_mode in ['none', 'pat', 'app']
+    fail_msg: >-
+      Set archon_domain and at least one address in archon_allowed_emails.
+      An empty allowlist does not mean "everyone" — it turns signup off
+      entirely, and nobody could create the first account.
+
+# App mode and PAT mode together make Archon refuse to start. Catching it here
+# beats discovering it in a container that restart-loops.
+- name: Validate the GitHub App inventory
+  when: archon_github_mode == 'app'
+  ansible.builtin.assert:
+    that:
+      - archon_github_app_id is defined
+      - archon_github_app_client_id is defined
+      - archon_github_app_private_key_src is defined
+      - archon_github_pat is not defined
+    fail_msg: >-
+      App mode needs archon_github_app_id, archon_github_app_client_id and
+      archon_github_app_private_key_src, and archon_github_pat must be unset.
+
+- name: Check out Archon
+  ansible.builtin.git:
+    repo: "{{ archon_repo_url }}"
+    dest: "{{ archon_dir }}"
+    version: "{{ archon_repo_version }}"
+    # The .env, Caddyfile and App key live in this directory and are not tracked;
+    # a forced checkout would not remove them, but say so explicitly.
+    force: false
+  notify: restart archon
+
+- name: Create the Archon data directory
+  ansible.builtin.file:
+    path: "{{ archon_data_dir }}"
+    state: directory
+    owner: "{{ archon_container_uid }}"
+    group: "{{ archon_container_uid }}"
+    mode: "0750"
+
+- name: Resolve the secrets
+  ansible.builtin.import_tasks: secrets.yml
+  tags: [config]
+
+- name: Install the GitHub App private key
+  when: archon_github_mode == 'app'
+  ansible.builtin.copy:
+    src: "{{ archon_github_app_private_key_src }}"
+    dest: "{{ archon_data_dir }}/github-app.pem"
+    owner: "{{ archon_container_uid }}"
+    group: "{{ archon_container_uid }}"
+    mode: "0400"
+  notify: restart archon
+  tags: [config]
+
+- name: Render .env
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ archon_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: restart archon
+  tags: [config]
+
+- name: Render the Caddyfile
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: "{{ archon_dir }}/Caddyfile"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart archon
+  tags: [config]
+
+- name: Build and start the stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ archon_dir }}"
+    profiles: "{{ archon_compose_profiles }}"
+    state: present
+    build: policy
+  register: archon_compose
+
+# The app applies the database schema itself on startup, so "healthy" is the
+# only honest readiness signal — the container is up long before it can serve.
+- name: Wait for the app to report healthy
+  ansible.builtin.command:
+    cmd: >-
+      docker compose -f {{ archon_dir }}/docker-compose.yml ps app
+      --format {{ '{{.Health}}' | quote }}
+  register: archon_health
+  until: archon_health.stdout | trim == 'healthy'
+  retries: 30
+  delay: 10
+  changed_when: false
+
+- name: Report how to finish setting up
+  ansible.builtin.debug:
+    msg:
+      - "Archon is serving https://{{ archon_domain }}"
+      - "Create the first account with one of: {{ archon_allowed_emails | join(', ') }}"
+      - "Then each user connects their own AI provider, and GitHub if App mode is on."

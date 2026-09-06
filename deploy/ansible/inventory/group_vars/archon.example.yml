@@ -1,0 +1,52 @@
+---
+# Copy to inventory/group_vars/archon.yml and edit.
+#
+# Secrets are NOT set here. They are generated on the server on first run and
+# reused on every later run, because rotating them is destructive:
+# TOKEN_ENCRYPTION_KEY invalidates every stored user credential, and
+# BETTER_AUTH_SECRET invalidates every live session.
+
+# ---- Required ----------------------------------------------------------------
+
+# Public hostname. Its DNS A record must already point at this server: Caddy
+# requests a Let's Encrypt certificate for it at startup.
+archon_domain: archon.example.com
+
+# Who may create an account. This is the whole access-control story: Archon has
+# an identity boundary, not a permission system, so every account that exists
+# can run every workflow on every registered project. Keep this list short and
+# treat it as the list of people you trust with the server.
+#
+# Removing an address here does NOT revoke an existing account or its live
+# session; it only prevents new signups. See the README to revoke for real.
+archon_allowed_emails:
+  - you@example.com
+
+# ---- GitHub (optional) -------------------------------------------------------
+
+# Leave archon_github_mode as 'none' to deploy without GitHub, then set it later.
+#   none  — no GitHub adapter.
+#   pat   — one shared personal access token; every action attributes to that account.
+#   app   — a GitHub App; each user connects their own identity, and actions
+#           attribute to the human. This is the multi-user answer.
+archon_github_mode: none
+
+# archon_github_mode: pat
+# archon_github_pat: ghp_xxxxxxxxxxxx
+
+# archon_github_mode: app
+# archon_github_app_id: "123456"
+# archon_github_app_client_id: Iv23xxxxxxxxxxxx      # NOT the numeric app id
+# archon_github_app_slug: my-archon-bot              # bot posts as <slug>[bot]
+# archon_github_app_private_key_src: ~/secrets/archon-app.pem   # path on YOUR machine
+
+# ---- Optional ----------------------------------------------------------------
+
+archon_repo_url: https://github.com/coleam00/Archon.git
+archon_repo_version: main
+archon_dir: /opt/archon
+archon_port: 3000
+
+# Extra lines appended verbatim to .env — adapters (Slack, Telegram, Discord)
+# and anything this kit does not model.
+archon_extra_env: []

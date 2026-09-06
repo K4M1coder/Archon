@@ -1,0 +1,5 @@
+---
+# Postgres is mandatory (web login is Postgres-only) and Caddy terminates TLS.
+archon_compose_profiles:
+  - with-db
+  - cloud

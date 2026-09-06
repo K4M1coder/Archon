@@ -1,0 +1,8 @@
+---
+# Copy to inventory/hosts.yml and edit. One host per install: Archon is
+# single-tenant by design, so a second client means a second server.
+archon:
+  hosts:
+    archon-prod:
+      ansible_host: 203.0.113.10
+      ansible_user: root

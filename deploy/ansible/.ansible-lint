@@ -1,0 +1,9 @@
+---
+profile: production
+
+# Every role here belongs to one product and one deployment, so they share a
+# single `archon_` variable namespace: an operator sets `archon_domain` and
+# `archon_swap_size_mb` in the same file without having to know which role
+# consumes which. Per-role prefixes would split that surface for no gain.
+skip_list:
+  - var-naming[no-role-prefix]

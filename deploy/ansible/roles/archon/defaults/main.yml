@@ -1,0 +1,11 @@
+---
+archon_repo_url: https://github.com/coleam00/Archon.git
+archon_repo_version: main
+archon_dir: /opt/archon
+archon_port: 3000
+archon_github_mode: none
+archon_data_dir: /opt/archon-data
+# The Dockerfile runs the app as uid 1001 (appuser). A host bind mount masks the
+# image's ownership, so we must create the directory owned by that uid.
+archon_container_uid: 1001
+archon_extra_env: []

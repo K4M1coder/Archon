@@ -1,0 +1,102 @@
+# Ansible: multi-user Archon server
+
+Deploys one Archon server over Docker Compose: PostgreSQL, Caddy with automatic
+HTTPS, web login restricted to an email allowlist, and optionally GitHub App
+mode so each user's commits and comments attribute to the human.
+
+This is a community deployment recipe. Archon's maintained deployment surface is
+the Compose file at the repository root, and this playbook drives it rather than
+replacing it — see `.archon/direction.md` on deployment recipes.
+
+## What one install is, and is not
+
+One install serves **one** operator or client. Several humans can share it, each
+with their own login and credentials. That is multi-user, not multi-tenant: to
+serve a second client, run a second server.
+
+Archon has an **identity** boundary, not a permission system. Every account that
+exists can run every workflow on every registered project. The email allowlist is
+therefore the whole access-control story, and the list of people you trust with
+the server. Keep it short.
+
+## Requirements
+
+- A Debian or Ubuntu server, 2 vCPU and 4 GB RAM upward, reachable by SSH as root
+  or a sudo user.
+- A DNS A record already pointing at it. Caddy requests a Let's Encrypt
+  certificate on the first run and that fails if DNS has not propagated.
+- An Ansible controller. Ansible does not run on Windows; use WSL, a Linux box,
+  or a container.
+
+## Use
+
+```bash
+cd deploy/ansible
+ansible-galaxy collection install -r requirements.yml
+
+cp inventory/hosts.example.yml            inventory/hosts.yml
+cp inventory/group_vars/archon.example.yml inventory/group_vars/archon.yml
+# edit both: at minimum archon_domain and archon_allowed_emails
+
+ansible-playbook site.yml
+```
+
+Re-run it any time. It is idempotent, and `--tags config` re-renders `.env` and
+the `Caddyfile` then restarts the stack without touching the host setup.
+
+## After the first run
+
+Provisioning ends where human authorization begins. These steps are interactive
+by design, one per person, and no playbook can do them for you:
+
+1. Open `https://<your domain>` and register with an allowlisted address.
+2. In Settings, connect an AI provider. Runs execute on the credentials of
+   whoever starts them, so each user connects their own.
+3. In App mode, connect GitHub from the same page.
+
+## Secrets
+
+Generated on the server on the first run and reused on every later run. Two of
+them must never be rotated casually: `TOKEN_ENCRYPTION_KEY` invalidates every
+stored user credential, and `BETTER_AUTH_SECRET` invalidates every live session.
+They live in `/opt/archon/.env`, readable by root only. Back that file up.
+
+## Changing who may sign up
+
+Edit `archon_allowed_emails` and re-run with `--tags config`.
+
+Removing an address prevents new signups. It does **not** revoke an existing
+account, and an active session stays valid until it expires. To revoke for real,
+delete the person's rows on the server:
+
+```bash
+docker compose -f /opt/archon/docker-compose.yml exec postgres \
+  psql -U postgres -d remote_coding_agent \
+  -c "DELETE FROM remote_agent_auth_user WHERE email = 'them@example.com';"
+```
+
+Sessions and stored credentials cascade from that row.
+
+## Two hardening choices this kit makes
+
+The rendered `Caddyfile` is deliberately stricter than the example at the
+repository root, which targets a solo install where neither risk exists.
+
+**`X-Archon-User` is stripped from every inbound request.** Archon trusts that
+header to name the current user as a reverse-proxy fallback, and the trust stays
+armed whenever web login or per-user GitHub is on. A forged header would let an
+outsider read or disconnect another user's GitHub connection.
+
+**`/internal/*` returns 404.** That endpoint issues live GitHub App installation
+tokens. In a container the app binds all interfaces, so Archon refuses to start
+in App mode unless the operator acknowledges that the proxy blocks the path.
+This kit sets that acknowledgement, which is only sound because the Caddyfile
+above blocks it and the app container publishes no port to the host. If you
+replace the proxy, keep both properties.
+
+## What is not here
+
+No identity provider. Better Auth is email and password against the allowlist.
+For LDAP, OIDC or SAML, put an authentication proxy in front of Caddy and let it
+set `X-Archon-User` — and then remove the `request_header` line that strips it,
+since the proxy becomes the thing you trust.

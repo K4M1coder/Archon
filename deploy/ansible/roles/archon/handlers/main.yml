@@ -1,0 +1,10 @@
+---
+# Recreates only what changed; the postgres volume and Caddy's certificate
+# store are named volumes, so a restart never loses data.
+- name: Restart archon stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ archon_dir }}"
+    profiles: "{{ archon_compose_profiles }}"
+    state: present
+    build: policy
+  listen: restart archon

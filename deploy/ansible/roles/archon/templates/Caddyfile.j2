@@ -1,0 +1,47 @@
+# Managed by Ansible. Hardened for a multi-user install; it is deliberately
+# stricter than the Caddyfile.example shipped upstream, which targets a solo
+# deployment where neither risk below exists.
+
+{{ archon_domain }} {
+	# Archon trusts X-Archon-User to name the current user, as a reverse-proxy
+	# fallback that stays armed whenever web auth or per-user GitHub is on.
+	# Anything a client sends must therefore be destroyed here: a forged header
+	# would let an outsider read or disconnect another user's GitHub connection.
+	# This runs before every handler below.
+	request_header -X-Archon-User
+
+	# /internal/* issues live GitHub App installation tokens. It is never
+	# proxied. 404 rather than 403 so the endpoint is not advertised.
+	handle /internal/* {
+		respond 404
+	}
+
+	# HMAC-verified, and GitHub cannot carry a session cookie.
+	handle /webhooks/* {
+		reverse_proxy app:{$PORT:3000}
+	}
+
+	handle {
+		# Server-sent events must not be buffered or the run stream stalls.
+		@sse path /api/stream/*
+		reverse_proxy @sse app:{$PORT:3000} {
+			flush_interval -1
+		}
+		reverse_proxy app:{$PORT:3000}
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	encode gzip zstd
+
+	log {
+		output stdout
+		format console
+	}
+}
