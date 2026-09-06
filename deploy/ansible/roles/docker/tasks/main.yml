@@ -1,28 +1,9 @@
 ---
-- name: Ensure the apt keyring directory exists
-  ansible.builtin.file:
-    path: /etc/apt/keyrings
-    state: directory
-    mode: "0755"
-
-- name: Add Docker GPG key
-  ansible.builtin.get_url:
-    url: "https://download.docker.com/linux/{{ ansible_distribution | lower }}/gpg"
-    dest: /etc/apt/keyrings/docker.asc
-    mode: "0644"
-
-- name: Add the Docker apt repository
-  ansible.builtin.apt_repository:
-    repo: >-
-      deb [arch={{ 'amd64' if ansible_architecture == 'x86_64' else 'arm64' }}
-      signed-by=/etc/apt/keyrings/docker.asc]
-      https://download.docker.com/linux/{{ ansible_distribution | lower }}
-      {{ ansible_distribution_release }} stable
-    filename: docker
-    state: present
+- name: Configure the Docker package repository
+  ansible.builtin.include_tasks: "repo-{{ ansible_os_family }}.yml"
 
 - name: Install Docker Engine and the Compose plugin
-  ansible.builtin.apt:
+  ansible.builtin.package:
     name:
       - docker-ce
       - docker-ce-cli
@@ -30,10 +11,16 @@
       - docker-buildx-plugin
       - docker-compose-plugin
     state: present
-    update_cache: true
 
 - name: Start and enable Docker
   ansible.builtin.systemd:
     name: docker
     state: started
     enabled: true
+
+# community.docker talks to the daemon through the Python SDK on the target.
+- name: Install the Docker SDK for Python
+  ansible.builtin.pip:
+    name: docker
+    state: present
+    extra_args: "{{ '--break-system-packages' if ansible_os_family == 'Debian' else omit }}"

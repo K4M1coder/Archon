@@ -1,0 +1,10 @@
+---
+# firewalld and its Python bindings are the RHEL equivalent of ufw; the SELinux
+# tooling is needed to label the Archon data directory for the container.
+archon_base_packages: >-
+  {{
+    ['git', 'curl', 'ca-certificates', 'ufw']
+    if ansible_os_family == 'Debian'
+    else ['git', 'curl', 'ca-certificates', 'firewalld', 'python3-firewall',
+          'policycoreutils-python-utils', 'python3-libselinux']
+  }}

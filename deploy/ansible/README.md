@@ -21,28 +21,55 @@ the server. Keep it short.
 
 ## Requirements
 
-- A Debian or Ubuntu server, 2 vCPU and 4 GB RAM upward, reachable by SSH as root
-  or a sudo user.
-- A DNS A record already pointing at it. Caddy requests a Let's Encrypt
-  certificate on the first run and that fails if DNS has not propagated.
-- An Ansible controller. Ansible does not run on Windows; use WSL, a Linux box,
-  or a container.
+**Target**: 2 vCPU and 4 GB RAM upward, reachable over SSH as root or a sudo
+user, running either
+
+- Debian or Ubuntu, or
+- a RHEL-family distribution: RHEL, Rocky, AlmaLinux, CentOS Stream, Fedora.
+
+Anything else stops the run with a clear message rather than half-configuring
+the host.
+
+A DNS A record must already point at the server. Caddy requests a Let's Encrypt
+certificate on the first run, and that fails if DNS has not propagated.
+
+**Control node**: Ansible has no Windows control node, so `run.ps1` runs it
+inside a Linux container instead. It needs Docker Desktop, and nothing else
+installed. On Linux and macOS, use `run.sh` for the same containerised path or
+run `ansible-playbook` natively.
 
 ## Use
 
-```bash
-cd deploy/ansible
-ansible-galaxy collection install -r requirements.yml
+Prepare the inventory once:
 
-cp inventory/hosts.example.yml            inventory/hosts.yml
+```bash
+cp inventory/hosts.example.yml             inventory/hosts.yml
 cp inventory/group_vars/archon.example.yml inventory/group_vars/archon.yml
 # edit both: at minimum archon_domain and archon_allowed_emails
-
-ansible-playbook site.yml
 ```
+
+Then, from Windows:
+
+```powershell
+cd deploynsible
+.un.ps1                  # full deploy
+.un.ps1 --tags config    # re-render .env and Caddyfile only
+.un.ps1 --check --diff   # dry run
+```
+
+From Linux or macOS, `./run.sh` takes the same arguments. With Ansible already
+installed, `ansible-galaxy collection install -r requirements.yml` then
+`ansible-playbook site.yml` works directly.
 
 Re-run it any time. It is idempotent, and `--tags config` re-renders `.env` and
 the `Caddyfile` then restarts the stack without touching the host setup.
+
+### SSH host keys on the containerised path
+
+Your `~/.ssh` is mounted **read-only**, so the container cannot record a host
+key it has never seen and the first connection to a new server fails. Connect
+once from your own shell (`ssh root@your-server`) to accept the key, then re-run.
+That is host-key checking working, not a bug — do not disable it.
 
 ## After the first run
 
@@ -76,6 +103,21 @@ docker compose -f /opt/archon/docker-compose.yml exec postgres \
 ```
 
 Sessions and stored credentials cascade from that row.
+
+## RHEL specifics
+
+Three differences are handled for you, and are worth knowing if you adapt the
+kit:
+
+- **Podman is removed first.** It ships by default, provides a conflicting
+  `docker` command and its own `runc`, and Docker Engine will not install
+  beside it.
+- **firewalld replaces ufw**, with `443/udp` opened explicitly because the
+  built-in `https` service covers TCP only and Caddy serves HTTP/3 over QUIC.
+- **The data directory is relabelled `container_file_t`.** The root compose file
+  bind-mounts it without a `:z` label, so under enforcing SELinux the container
+  would be denied every write. The kit labels the directory instead of patching
+  the upstream compose file.
 
 ## Two hardening choices this kit makes
 

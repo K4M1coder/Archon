@@ -42,6 +42,24 @@
     group: "{{ archon_container_uid }}"
     mode: "0750"
 
+# The root compose file bind-mounts this directory as /.archon without a :z
+# label. Under enforcing SELinux the container would be denied every write, so
+# label the directory itself rather than patching the upstream compose file.
+- name: Label the data directory for container access (SELinux)
+  when: ansible_selinux.status | default('disabled') == 'enabled'
+  block:
+    - name: Record the SELinux file context
+      community.general.sefcontext:
+        target: "{{ archon_data_dir }}(/.*)?"
+        setype: container_file_t
+        state: present
+
+    - name: Apply the SELinux file context
+      ansible.builtin.command:
+        cmd: "restorecon -R {{ archon_data_dir }}"
+      register: archon_restorecon
+      changed_when: archon_restorecon.stdout | length > 0
+
 - name: Resolve the secrets
   ansible.builtin.import_tasks: secrets.yml
   tags: [config]

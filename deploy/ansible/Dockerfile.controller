@@ -1,0 +1,24 @@
+# Ansible control node. Ansible cannot run as a controller on Windows, so this
+# image is the supported way to drive the playbook from a Windows machine — and
+# it pins the same versions everywhere, which a host install does not.
+FROM python:3.12-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssh-client git \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir ansible-core==2.18.* ansible-lint
+
+WORKDIR /ansible
+
+# A Windows bind mount lands in the container world-writable, and Ansible then
+# refuses to read an ansible.cfg from it — silently losing the inventory path
+# and roles_path. Naming the file explicitly bypasses that check.
+ENV ANSIBLE_CONFIG=/ansible/ansible.cfg
+
+COPY requirements.yml .
+RUN ansible-galaxy collection install -r requirements.yml
+
+# The playbook is mounted at run time so edits take effect without a rebuild.
+ENTRYPOINT ["ansible-playbook"]
+CMD ["site.yml"]

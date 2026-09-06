@@ -1,0 +1,22 @@
+---
+- name: Start and enable firewalld
+  ansible.builtin.systemd:
+    name: firewalld
+    state: started
+    enabled: true
+
+- name: Allow SSH, HTTP and HTTPS through firewalld
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: [ssh, http, https]
+
+# Caddy serves HTTP/3 over QUIC; firewalld's https service covers TCP only.
+- name: Allow HTTP/3 (QUIC) through firewalld
+  ansible.posix.firewalld:
+    port: 443/udp
+    permanent: true
+    immediate: true
+    state: enabled

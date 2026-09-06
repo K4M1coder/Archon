@@ -1,0 +1,33 @@
+---
+# The web build and agent runs are memory-hungry; a 2 GB host OOMs without swap.
+- name: Allocate the swap file
+  ansible.builtin.command:
+    cmd: "fallocate -l {{ archon_swap_size_mb }}M /swapfile"
+    creates: /swapfile
+
+- name: Restrict swap file permissions
+  ansible.builtin.file:
+    path: /swapfile
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Check whether the swap file is already active
+  ansible.builtin.command:
+    cmd: swapon --show=NAME --noheadings
+  register: archon_swapon_show
+  changed_when: false
+
+# mkswap refuses to touch an active swap file, so key this on the file not
+# already being in use rather than on the file existing.
+- name: Format and enable the swap file
+  when: "'/swapfile' not in archon_swapon_show.stdout"
+  ansible.builtin.shell:
+    cmd: mkswap /swapfile && swapon /swapfile
+  changed_when: true
+
+- name: Persist swap across reboots
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    line: "/swapfile none swap sw 0 0"
+    state: present

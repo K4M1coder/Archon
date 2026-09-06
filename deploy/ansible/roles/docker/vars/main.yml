@@ -1,0 +1,5 @@
+---
+archon_docker_rhel_flavor: >-
+  {{ 'fedora' if ansible_distribution == 'Fedora'
+     else 'rhel' if ansible_distribution == 'RedHat'
+     else 'centos' }}

@@ -1,0 +1,19 @@
+---
+# Podman ships by default on RHEL and provides a conflicting `docker` command
+# plus its own runc. Docker Engine will not install alongside them.
+- name: Remove Podman packages that conflict with Docker Engine
+  ansible.builtin.dnf:
+    name: [podman, buildah, podman-docker, runc]
+    state: absent
+
+# Docker publishes repositories for rhel and fedora only; the RHEL rebuilds
+# (Rocky, AlmaLinux, CentOS Stream) use the centos one.
+- name: Add the Docker dnf repository
+  ansible.builtin.yum_repository:
+    name: docker-ce-stable
+    description: Docker CE Stable
+    baseurl: >-
+      https://download.docker.com/linux/{{ archon_docker_rhel_flavor }}/$releasever/$basearch/stable
+    gpgcheck: true
+    gpgkey: "https://download.docker.com/linux/{{ archon_docker_rhel_flavor }}/gpg"
+    enabled: true
