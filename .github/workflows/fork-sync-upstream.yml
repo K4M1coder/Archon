@@ -33,9 +33,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch upstream
+      # Upstream is a read-only source. Its push URL is set to a value that is
+      # not a repository, so a stray `git push upstream` fails loudly here
+      # instead of attempting to write to somebody else's project.
+      - name: Fetch upstream (read-only)
         run: |
           git remote add upstream "$UPSTREAM"
+          git remote set-url --push upstream DISABLED_no_push_to_upstream
           git fetch upstream --prune
 
       # main holds no fork-local commits, so a fast-forward is always safe.
