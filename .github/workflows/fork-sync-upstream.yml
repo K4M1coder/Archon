@@ -1,0 +1,93 @@
+# Fork-only: propose upstream updates as a reviewable pull request.
+#
+# Why a PR and not a push: this fork carries its own commits on `dev` (the
+# Ansible deployment kit, this workflow). A direct fast-forward would either
+# fail or silently drop them, so upstream arrives as a merge you review.
+#
+# `main` mirrors upstream/main and carries nothing of ours, so it is
+# fast-forwarded in place — nothing can be lost there.
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: fork-sync-upstream
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  UPSTREAM: https://github.com/coleam00/Archon.git
+  SYNC_BRANCH: sync/upstream-dev
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream "$UPSTREAM"
+          git fetch upstream --prune
+
+      # main holds no fork-local commits, so a fast-forward is always safe.
+      # `|| true` keeps the job green when main is already current.
+      - name: Fast-forward main
+        run: |
+          git push origin "upstream/main:refs/heads/main" || \
+            echo "main not fast-forwardable — left untouched, dev PR still opens"
+
+      - name: Stop early when dev is already current
+        id: gap
+        run: |
+          behind=$(git rev-list --count "origin/dev..upstream/dev")
+          echo "behind=$behind" >> "$GITHUB_OUTPUT"
+          echo "dev is $behind commit(s) behind upstream/dev"
+
+      - name: Build the sync branch
+        if: steps.gap.outputs.behind != '0'
+        id: merge
+        run: |
+          git config user.name  'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git checkout -B "$SYNC_BRANCH" origin/dev
+          # A conflicted merge is committed with its markers ON PURPOSE: the PR
+          # is the place to see and resolve it. Failing here instead would hide
+          # the conflict in a log nobody reads.
+          if git merge --no-edit upstream/dev; then
+            echo "conflicts=false" >> "$GITHUB_OUTPUT"
+          else
+            git add -A
+            git commit -m 'merge upstream/dev (CONFLICTS — resolve in this PR)'
+            echo "conflicts=true" >> "$GITHUB_OUTPUT"
+          fi
+          git push --force-with-lease origin "$SYNC_BRANCH"
+
+      - name: Open or update the pull request
+        if: steps.gap.outputs.behind != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEHIND: ${{ steps.gap.outputs.behind }}
+          CONFLICTS: ${{ steps.merge.outputs.conflicts }}
+        run: |
+          if [ "$CONFLICTS" = 'true' ]; then
+            title="Sync upstream/dev ($BEHIND commits) — CONFLICTS to resolve"
+            body="Merge left conflict markers. Resolve them on this branch before merging."
+          else
+            title="Sync upstream/dev ($BEHIND commits)"
+            body="Clean merge. Review the diff, let CI run, then merge into dev."
+          fi
+          existing=$(gh pr list --head "$SYNC_BRANCH" --base dev --state open --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --title "$title" --body "$body"
+          else
+            gh pr create --base dev --head "$SYNC_BRANCH" --title "$title" --body "$body"
+          fi
